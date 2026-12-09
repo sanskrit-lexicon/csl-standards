@@ -3,11 +3,16 @@
   "version": "1.3.0",
   "description": "Standards and export workbench for CDSL dictionary data",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "license": "CC-BY-SA-4.0",
   "scripts": {
     "dev": "observable preview",
     "build": "observable build",
     "test": "node --test",
+    "check-determinism": "node scripts/check-determinism.mjs",
+    "verify-external-pins": "node scripts/setup-external-tools.mjs --verify-pins",
     "sample-hard-cases": "node scripts/sample-hard-cases.mjs",
     "select-review-cases": "node scripts/select-review-cases.mjs",
     "build-neutral-model": "node scripts/build-neutral-model.mjs",
