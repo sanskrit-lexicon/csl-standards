@@ -1,4 +1,4 @@
-_Created: 15-06-2026 · Last updated: 05-09-2026_
+_Created: 15-06-2026 · Last updated: 09-12-2026_
 
 # External RELAX NG / Schematron / SHACL Validation
 
@@ -35,15 +35,23 @@ by a script in this repo) and the apt route for Linux/WSL.
 ## Option A — portable toolchain (Windows, no admin)
 
 ```
+npm run verify-external-pins      # HEAD-checks every pinned URL + prints version/SHA-256; runs on ANY platform, downloads nothing
 npm run setup-external-tools      # downloads JRE + Saxon + jing + TEI Stylesheets + p5subset into tools/ (gitignored), compiles both RNGs
 npm run validate-external         # runs the harness against the local toolchain; add  -- --strict  to fail on skips
 ```
 `tools/` is git-ignored and self-contained; delete it to reset. The setup is
 idempotent (re-run to repair) and verifies every downloaded artifact with a pinned
-SHA-256 before using it. For the RDF/SHACL layer, `pip install --user pyshacl` —
+SHA-256 before using it. The pin table lives in
+[`scripts/lib/external-tools-pins.mjs`](https://github.com/sanskrit-lexicon/csl-standards/blob/main/scripts/lib/external-tools-pins.mjs)
+and is unit-tested; `verify-external-pins` re-checks the URLs on any platform
+(the assembly itself stays Windows-only). For the RDF/SHACL layer, `pip install --user pyshacl` —
 the harness finds it on PATH **or** via `python -m pyshacl`, so the `pip --user`
 script location does not need to be on PATH. Without pyshacl the SHACL checks are
 recorded as `skipped`.
+
+On macOS the setup script cannot assemble the toolchain: re-check the pins, then
+use the precompiled-schema escape hatch below with an `.rng`/Schematron XSLT
+produced on another machine.
 
 What `setup-external-tools` assembles under `tools/`:
 

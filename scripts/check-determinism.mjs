@@ -8,7 +8,11 @@
 // times; compare byte-manifests; restore the snapshot on any divergence so a
 // failed check never leaves the tree dirty.
 //
-// Usage: npm run check-determinism [-- --runs 2] [--json data/scale/determinism-report.json]
+// Usage: npm run check-determinism [-- --runs 2] [--skip validate-tei-lex0-schema] [--json data/scale/determinism-report.json]
+//
+// Steps are read from package.json's `build-pilot` chain (never duplicated
+// here); --skip (repeatable or comma-separated) drops platform-bound steps and
+// is recorded in the report so a partial run never reads as a full one.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -29,12 +33,30 @@ const pilotDirs = ["data/pilot", "src/data/pilot"];
 const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
 
 function parseArgs(argv) {
-  const options = { runs: 2, json: null };
+  const options = { runs: 2, skip: [], json: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--runs") options.runs = Math.max(2, Number(argv[++i]) || 2);
+    else if (argv[i] === "--skip") options.skip.push(...String(argv[++i] || "").split(",").filter(Boolean));
     else if (argv[i] === "--json") options.json = argv[++i];
   }
   return options;
+}
+
+// The pipeline steps come from the canonical entrypoint itself, so this list
+// can never drift from package.json.
+async function buildPilotSteps() {
+  const pkg = JSON.parse(await fs.readFile(path.join(repoRoot, "package.json"), "utf8"));
+  const chain = pkg.scripts?.["build-pilot"];
+  if (!chain) throw new Error("package.json has no build-pilot script");
+  return chain
+    .split("&&")
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(part => {
+      const match = part.match(/^npm run ([\w:-]+)$/);
+      if (!match) throw new Error(`Unsupported build-pilot step: ${part}`);
+      return match[1];
+    });
 }
 
 function capture(command, args) {
@@ -78,19 +100,26 @@ function describeDiff(label, diff) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  const allSteps = await buildPilotSteps();
+  const unknown = options.skip.filter(step => !allSteps.includes(step));
+  if (unknown.length) throw new Error(`--skip names step(s) not in build-pilot: ${unknown.join(", ")}`);
+  const steps = allSteps.filter(step => !options.skip.includes(step));
+
   const dirty = capture("git", ["status", "--porcelain", "--", ...pilotDirs]);
   if (dirty) throw new Error(`Refusing to run with dirty pilot files:\n${dirty}`);
 
   const baseline = hashTree(repoRoot, pilotDirs);
   console.log(`baseline: ${baseline.fileCount} files, ${baseline.totalBytes} bytes, aggregate ${baseline.aggregate}`);
+  if (options.skip.length) console.log(`skipping: ${options.skip.join(", ")}`);
 
   const snap = await snapshot();
   const manifests = [];
-  let restoreNeeded = false;
+  // Restore by default: an exception mid-run must leave the tree exactly as found.
+  let restoreNeeded = true;
   try {
     for (let i = 1; i <= options.runs; i++) {
-      console.log(`\n=== determinism run ${i}/${options.runs}: npm run build-pilot ===`);
-      run(npmCmd, ["run", "build-pilot"]);
+      console.log(`\n=== determinism run ${i}/${options.runs}: ${steps.length} build-pilot steps ===`);
+      for (const step of steps) run(npmCmd, ["run", step]);
       manifests.push(hashTree(repoRoot, pilotDirs));
       console.log(`run ${i}: ${manifests[i - 1].fileCount} files, aggregate ${manifests[i - 1].aggregate}`);
     }
@@ -105,6 +134,8 @@ async function main() {
       generatedBy: "scripts/check-determinism.mjs",
       command: "npm run build-pilot",
       runs: options.runs,
+      steps,
+      skippedSteps: options.skip,
       dirs: pilotDirs,
       baseline: summarizeManifest(baseline),
       manifests: manifests.map(summarizeManifest),
