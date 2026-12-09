@@ -120,8 +120,9 @@ compares both runs with each other and with the committed corpus.
    libxml2 ≥ 2.15. Fix shape: run them on a Windows/Linux box after exporter or
    ODD changes, or port `setup-external-tools` to macOS with a system JRE.
 
-Both are parked as dated `@DO` rows in `Uprava/GTD_NEXT_ACTIONS.md` (section
-"csl-standards ACL artifact-readiness residuals 09-12-2026").
+Both are parked as dated `@DO` rows in `Uprava/GTD_NEXT_ACTIONS.md`
+(§ "Residuals registered 09-12-2026"): **`ZAS`** for the input snapshot,
+**`ZAT`** for the macOS validation layers.
 
 ## Re-run everything
 
