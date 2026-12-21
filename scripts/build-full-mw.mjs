@@ -315,6 +315,24 @@ async function main() {
   const totalRecords = await countRecords(sourcePath);
   const sourceHash = sha256(await fsp.readFile(sourcePath));
   const doneState = await readDoneState();
+  // Resume safety (bughunt 21-12-2026): chunk identity is positional (the Nth
+  // chunk of the stream), so a done state produced under a different
+  // --chunk-size/--stride would silently shift every boundary — done chunks
+  // skipped by ID while their record ranges are re-exported at the new
+  // geometry (proven live: 8/8 at chunk-size 4, then "12/8 records (150%)"
+  // with duplicate records after resuming at chunk-size 2). Refuse loudly
+  // instead. Done states written before this stamp carry no `configuration`
+  // and keep resuming as before.
+  for (const [chunkId, data] of doneState) {
+    const cfg = data.configuration;
+    if (cfg && (cfg.chunkSize !== chunkSize || cfg.stride !== stride)) {
+      throw new Error(
+        `resume mismatch: ${chunkId}.done.json was produced with chunk-size=${cfg.chunkSize} stride=${cfg.stride}, ` +
+        `but this run uses chunk-size=${chunkSize} stride=${stride}. Chunk boundaries would shift, so records would be ` +
+        `double-exported or skipped. Rerun with the original --chunk-size/--stride, or remove ${stateDir} for a fresh run.`
+      );
+    }
+  }
   const doneChunks = new Set(doneState.keys());
   let exported = [...doneState.values()].reduce((n, d) => n + d.entries, 0);
   let chunkNo = 0;
@@ -350,6 +368,7 @@ async function main() {
     const counts = chunkCounts;
     const done = {
       chunkId,
+      configuration: { chunkSize, stride },
       firstL: chunk[0].records.mw.L,
       lastL: chunk[chunk.length - 1].records.mw.L,
       entries: chunk.length,
